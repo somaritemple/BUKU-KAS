@@ -1,5 +1,5 @@
 // Menyimpan file app agar tetap bisa dibuka tanpa internet.
-const CACHE = 'bukukas-v10';
+const CACHE = 'bukukas-v12';
 const FILES = ['./', './index.html', './style.css', './app.js', './nota.js', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

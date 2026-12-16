@@ -3,10 +3,30 @@
 
   // ================= Konstanta & alat bantu =================
   const KEY = 'bukukas-v2', KEY_LAMA = 'bukukas-v1';
+  // Akun tempat uang masuk / dibayar.
+  const AKUN = ['Cash', 'BCA', 'Danamon'];
+  // Kelompok biaya operasional (untuk laporan laba rugi).
+  const KELOMPOK = { tetap: 'Biaya tetap', campuran: 'Biaya campuran', variabel: 'Biaya variabel' };
+  // Kategori bawaan, per kelompok. Pemasukan "Modal" dan "Pinjaman" tidak dihitung sebagai pendapatan.
   const KATEGORI_AWAL = {
-    masuk: ['Penjualan harian', 'Modal', 'Pinjaman', 'Penjualan lain', 'Lain-lain'],
-    keluar: ['Gaji', 'Sewa', 'Listrik & air', 'Gas', 'Transportasi', 'Peralatan', 'Kemasan', 'Lain-lain']
+    masuk: [
+      ['Pendapatan', ['Penjualan', 'Service', 'Tax', 'Tipping service EDC', 'Lain-lain']],
+      ['Bukan pendapatan', ['Modal', 'Pinjaman']]
+    ],
+    keluar: [
+      ['tetap', ['Sampah', 'Lingkungan', 'Wifi']],
+      ['campuran', ['Listrik', 'Air', 'Gaji', 'Service', 'Pajak', 'BPJS Kesehatan', 'Lembur', 'THR', 'Bunga bank', 'Perbaikan mesin kopi']],
+      ['variabel', ['Iklan & promosi', 'Tipping service EDC', 'Lain-lain']]
+    ]
   };
+  // Kategori dari versi lama, supaya transaksi lama tetap masuk kelompok yang benar.
+  const KELOMPOK_LAMA = { Sewa: 'tetap', 'Listrik & air': 'campuran', 'Biaya listrik': 'campuran', 'Biaya air': 'campuran', Gas: 'variabel', Transportasi: 'variabel', Peralatan: 'variabel', Kemasan: 'variabel' };
+  function kelompokKategori(kategori) {
+    for (const [k, list] of KATEGORI_AWAL.keluar) if (list.includes(kategori)) return k;
+    return KELOMPOK_LAMA[kategori] || null;
+  }
+  // Kelompok biaya sebuah transaksi pengeluaran: pilihan saat dicatat, lalu dari kategorinya, lalu "variabel".
+  const kelompokTx = t => (KELOMPOK[t.kelompok] && t.kelompok) || kelompokKategori(t.kategori) || 'variabel';
   const TIPE = { umum: 'Kas lain', beli: 'Belanja', jual: 'Penjualan', hitung: 'Stok harian', produksi: 'Produksi', rusak: 'Rusak / basi', penyesuaian: 'Penyesuaian' };
   const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
@@ -162,6 +182,9 @@
       kategori: String(t.kategori || (tipe === 'umum' ? 'Lain-lain' : TIPE[tipe])),
       ket: String(t.ket || ''),
       jumlah: jenis ? Math.max(0, Math.round(+t.jumlah || 0)) : 0,
+      // Transaksi uang dari versi lama belum punya akun: dianggap Cash.
+      akun: jenis ? (String(t.akun || '').trim() || 'Cash') : null,
+      kelompok: KELOMPOK[t.kelompok] ? t.kelompok : null,
       baris: Array.isArray(t.baris) ? t.baris.filter(Boolean).map(b => ({ barangId: b.barangId ? String(b.barangId) : null, nama: String(b.nama || ''), qty: +b.qty || 0, total: Math.round(+b.total || 0) })) : [],
       mutasi: Array.isArray(t.mutasi) ? t.mutasi.filter(m => m && m.id && Number.isFinite(+m.qty)).map(m => ({ id: String(m.id), qty: +m.qty })) : [],
       fotoId: t.fotoId ? String(t.fotoId) : null,
@@ -333,6 +356,7 @@
   // ================= Render =================
   function renderSemua() {
     H = hitung();
+    isiPilihanAkun();
     isiPeriode();
     renderRingkasan();
     renderKas();
@@ -355,6 +379,7 @@
     const list = data.tx.filter(diPeriode);
     const masuk = total(list, 'masuk'), keluar = total(list, 'keluar'), laba = masuk - keluar;
     setNilai('c-saldo', saldo, saldo < 0 ? 'neg' : '');
+    $('c-akun').innerHTML = [...saldoAkun()].map(([a, n]) => `<div><span>${esc(a)}</span><span class="${n < 0 ? 'neg' : ''}">${fmt(n)}</span></div>`).join('');
     setNilai('c-masuk', masuk, 'pos');
     setNilai('c-keluar', keluar, 'neg');
     setNilai('c-laba', laba, laba < 0 ? 'neg' : 'pos');
@@ -426,9 +451,9 @@
     return esc(isi.slice(0, 3).join(', ') + (isi.length > 3 ? ` +${isi.length - 3} lainnya` : ''));
   }
   function kasTersaring() {
-    const tipe = $('k-tipe').value, q = norm($('k-cari').value);
+    const tipe = $('k-tipe').value, akun = $('k-akun').value, q = norm($('k-cari').value);
     return data.tx
-      .filter(t => diPeriode(t) && (!tipe || t.tipe === tipe) &&
+      .filter(t => diPeriode(t) && (!tipe || t.tipe === tipe) && (!akun || t.akun === akun) &&
         (!q || norm(judulTx(t) + ' ' + t.ket + ' ' + t.baris.map(b => b.nama + ' ' + ((barang(b.barangId) || {}).nama || '')).join(' ')).includes(q)))
       .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || b.dibuat - a.dibuat);
   }
@@ -437,7 +462,7 @@
     $('k-tbody').innerHTML = rows.length ? rows.map(t => `
       <tr>
         <td>${fmtTgl(t.tanggal)}</td>
-        <td><span class="badge b-${t.tipe}">${TIPE[t.tipe]}</span></td>
+        <td><span class="badge b-${t.tipe}">${TIPE[t.tipe]}</span>${t.akun ? `<div class="sub">${esc(t.akun)}</div>` : ''}</td>
         <td class="ket"><strong>${esc(judulTx(t))}</strong>${t.ket ? `<div class="sub">${esc(t.ket)}</div>` : ''}${ringkasBaris(t) ? `<div class="sub">${ringkasBaris(t)}</div>` : ''}</td>
         <td class="num pos">${t.jenis === 'masuk' ? fmt(t.jumlah) : ''}</td>
         <td class="num neg">${t.jenis === 'keluar' ? fmt(t.jumlah) : ''}</td>
@@ -450,6 +475,7 @@
       <td class="num neg">${fmt(total(rows, 'keluar'))}</td><td></td></tr>` : '';
   }
   $('k-tipe').addEventListener('change', renderKas);
+  $('k-akun').addEventListener('change', renderKas);
   $('k-cari').addEventListener('input', renderKas);
 
   $('k-tbody').addEventListener('click', async e => {
@@ -491,51 +517,129 @@
     const rows = kasTersaring().filter(t => t.jenis).reverse();
     if (!rows.length) return alert('Tidak ada transaksi uang untuk diekspor.');
     const q = v => '"' + String(v).replace(/"/g, '""') + '"';
-    const lines = [['Tanggal', 'Jenis', 'Kategori', 'Keterangan', 'Rincian', 'Pemasukan', 'Pengeluaran'].join(';'),
-      ...rows.map(t => [t.tanggal, TIPE[t.tipe], q(t.kategori), q(t.ket),
+    const lines = [['Tanggal', 'Jenis', 'Akun', 'Kategori', 'Kelompok biaya', 'Keterangan', 'Rincian', 'Pemasukan', 'Pengeluaran'].join(';'),
+      ...rows.map(t => [t.tanggal, TIPE[t.tipe], q(t.akun || ''), q(t.kategori), q(t.tipe === 'umum' && t.jenis === 'keluar' ? KELOMPOK[kelompokTx(t)] : ''), q(t.ket),
         q(t.baris.map(b => { const p = barang(b.barangId); return `${p ? p.nama : b.nama} ${fmtQty(b.qty)} ${p ? p.satuan : ''} = ${b.total}`; }).join(' | ')),
         t.jenis === 'masuk' ? t.jumlah : '', t.jenis === 'keluar' ? t.jumlah : ''].join(';'))];
     unduh(`bukukas-${periode || 'semua'}.csv`, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
   });
 
-  // ---------- Kas lain (pemasukan/pengeluaran umum) ----------
-  const umum = { editId: null };
-  const jenisUmum = () => document.querySelector('input[name=u-jenis]:checked').value;
-  function isiKategoriUmum() {
-    const j = jenisUmum(), set = new Set(KATEGORI_AWAL[j]);
-    data.tx.forEach(t => { if (t.tipe === 'umum' && t.jenis === j) set.add(t.kategori); });
-    $('u-dl').innerHTML = [...set].sort((a, b) => a.localeCompare(b, 'id')).map(k => `<option value="${esc(k)}">`).join('');
+  // ---------- Akun (Cash, BCA, Danamon) ----------
+  function daftarAkun(tambahan) {
+    const set = new Set(AKUN);
+    data.tx.forEach(t => { if (t.akun) set.add(t.akun); });
+    if (tambahan) set.add(tambahan);
+    return [...set];
   }
+  function isiPilihanAkun(tambahan) {
+    const list = daftarAkun(tambahan);
+    document.querySelectorAll('select.pilih-akun').forEach(sel => {
+      const cur = sel.value || 'Cash';
+      sel.innerHTML = list.map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('');
+      sel.value = list.includes(cur) ? cur : 'Cash';
+    });
+    const f = $('k-akun'), fc = f.value;
+    f.innerHTML = '<option value="">Semua</option>' + list.map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('');
+    f.value = list.includes(fc) ? fc : '';
+  }
+  // Saldo per akun, semua waktu.
+  function saldoAkun() {
+    const s = new Map(daftarAkun().map(a => [a, 0]));
+    data.tx.forEach(t => { if (t.jenis && t.akun) s.set(t.akun, (s.get(t.akun) || 0) + (t.jenis === 'masuk' ? t.jumlah : -t.jumlah)); });
+    return s;
+  }
+
+  // ---------- Kas lain (pemasukan/pengeluaran umum) ----------
+  const umum = { editId: null, kategoriBaru: null };
+  const jenisUmum = () => document.querySelector('input[name=u-jenis]:checked').value;
+  // Daftar kategori per kelompok, ditambah kategori buatan sendiri yang sudah pernah dipakai.
+  function grupKategori(j) {
+    const grup = KATEGORI_AWAL[j].map(([nama, list]) => [nama, [...list]]);
+    const ada = new Set(grup.flatMap(g => g[1]));
+    const tambah = (nama, k) => { if (ada.has(k)) return; ada.add(k); grup.find(g => g[0] === nama)[1].push(k); };
+    data.tx.forEach(t => {
+      if (t.tipe !== 'umum' || t.jenis !== j || !t.kategori) return;
+      if (j === 'keluar') tambah(kelompokTx(t), t.kategori);
+      else tambah(/^(modal|pinjaman)/i.test(t.kategori) ? 'Bukan pendapatan' : 'Pendapatan', t.kategori);
+    });
+    if (umum.kategoriBaru && umum.kategoriBaru.jenis === j) tambah(umum.kategoriBaru.grup, umum.kategoriBaru.nama);
+    return grup;
+  }
+  function isiKategoriUmum(pilih) {
+    const j = jenisUmum(), sel = $('u-kategori');
+    const cur = pilih !== undefined ? pilih : sel.value;
+    sel.innerHTML = '<option value="">Pilih kategori…</option>' +
+      grupKategori(j).map(([nama, list]) => `<optgroup label="${esc(j === 'keluar' ? KELOMPOK[nama] : nama)}">${list.map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('')}</optgroup>`).join('') +
+      '<option value="__lain">+ Kategori lain…</option>';
+    sel.value = [...sel.options].some(o => o.value === cur) ? cur : '';
+    $('u-akun-label').textContent = j === 'keluar' ? 'Dibayar dari' : 'Masuk ke';
+    infoKelompok();
+  }
+  // Kelompok biaya dari kategori yang dipilih (dilihat dari optgroup-nya).
+  function kelompokTerpilih() {
+    const opt = $('u-kategori').selectedOptions[0];
+    if (jenisUmum() !== 'keluar' || !opt || !opt.parentElement || opt.parentElement.tagName !== 'OPTGROUP') return null;
+    return Object.keys(KELOMPOK).find(k => KELOMPOK[k] === opt.parentElement.label) || null;
+  }
+  function infoKelompok() {
+    const k = kelompokTerpilih();
+    $('u-kelompok').textContent = k ? `Masuk ke: ${KELOMPOK[k]}` : '';
+  }
+  $('u-kategori').addEventListener('change', () => {
+    const sel = $('u-kategori');
+    if (sel.value !== '__lain') return infoKelompok();
+    const j = jenisUmum();
+    const nama = (prompt('Nama kategori baru:') || '').trim();
+    if (!nama) return isiKategoriUmum('');
+    let grup;
+    if (j === 'keluar') {
+      const p = (prompt(`"${nama}" termasuk biaya apa?\n\n1 = Biaya tetap (jumlahnya sama tiap bulan)\n2 = Biaya campuran (sebagian tetap, sebagian berubah)\n3 = Biaya variabel (naik-turun ikut ramainya usaha)\n\nKetik 1, 2, atau 3:`, '3') || '').trim();
+      grup = { 1: 'tetap', 2: 'campuran', 3: 'variabel' }[p];
+      if (!grup) return isiKategoriUmum('');
+    } else {
+      grup = confirm(`Apakah "${nama}" termasuk pendapatan usaha?\n\nOK = ya (masuk laba rugi)\nBatal = bukan (mis. modal, pinjaman, setoran pemilik)`) ? 'Pendapatan' : 'Bukan pendapatan';
+    }
+    umum.kategoriBaru = { jenis: j, grup, nama };
+    isiKategoriUmum(nama);
+  });
   function resetUmum() {
     const tgl = $('u-tanggal').value, j = jenisUmum();
     $('u-form').reset();
     $('u-tanggal').value = tgl || today();
     $('uj-' + j).checked = true;
     umum.editId = null;
+    umum.kategoriBaru = null;
     $('u-judul').textContent = 'Pemasukan / pengeluaran lain';
     $('u-batal').hidden = true;
-    isiKategoriUmum();
+    $('u-akun').value = 'Cash';
+    isiKategoriUmum('');
   }
   function muatUmum(t) {
     umum.editId = t.id;
+    umum.kategoriBaru = null;
     $('u-tanggal').value = t.tanggal;
     $('uj-' + t.jenis).checked = true;
-    $('u-kategori').value = t.kategori;
+    isiPilihanAkun(t.akun);
+    $('u-akun').value = t.akun || 'Cash';
     $('u-jumlah').value = uangInput(t.jumlah);
     $('u-ket').value = t.ket;
     $('u-judul').textContent = 'Ubah transaksi kas';
     $('u-batal').hidden = false;
-    isiKategoriUmum();
+    isiKategoriUmum(t.kategori);
   }
-  document.querySelectorAll('input[name=u-jenis]').forEach(r => r.addEventListener('change', isiKategoriUmum));
+  document.querySelectorAll('input[name=u-jenis]').forEach(r => r.addEventListener('change', () => isiKategoriUmum('')));
   $('u-batal').addEventListener('click', resetUmum);
   $('u-form').addEventListener('submit', e => {
     e.preventDefault();
+    const kategori = $('u-kategori').value;
+    if (!kategori || kategori === '__lain') { alert('Pilih kategori dulu.'); return $('u-kategori').focus(); }
     const jumlah = parseUang($('u-jumlah').value);
     if (!jumlah) { alert('Jumlah harus lebih dari 0.'); return $('u-jumlah').focus(); }
+    const jenis = jenisUmum();
     simpanTx(umum.editId, {
-      tanggal: $('u-tanggal').value, tipe: 'umum', jenis: jenisUmum(),
-      kategori: $('u-kategori').value.trim(), ket: $('u-ket').value.trim(), jumlah, baris: [], mutasi: []
+      tanggal: $('u-tanggal').value, tipe: 'umum', jenis, akun: $('u-akun').value || 'Cash',
+      kelompok: jenis === 'keluar' ? kelompokTerpilih() : null,
+      kategori, ket: $('u-ket').value.trim(), jumlah, baris: [], mutasi: []
     });
     resetUmum();
     renderSemua();
@@ -978,6 +1082,7 @@
     status('');
     $('b-tanggal').value = today();
     $('b-ket').value = '';
+    $('b-akun').value = 'Cash';
     $('b-teks-wrap').hidden = true;
     $('b-teks').textContent = '';
     $('b-judul').textContent = 'Catat belanja';
@@ -991,6 +1096,8 @@
     beli.baris = t.baris.map(b => ({ nama: b.nama, barangId: b.barangId || '__biaya', qty: b.qty, total: b.total }));
     $('b-tanggal').value = t.tanggal;
     $('b-ket').value = t.ket;
+    isiPilihanAkun(t.akun);
+    $('b-akun').value = t.akun || 'Cash';
     $('b-judul').textContent = 'Ubah belanja';
     $('b-batal').hidden = false;
     if (t.fotoId) {
@@ -1034,7 +1141,7 @@
       fotoId = null;
     }
     simpanTx(beli.editId, {
-      tanggal: $('b-tanggal').value || today(), tipe: 'beli', jenis: 'keluar', kategori: 'Belanja bahan',
+      tanggal: $('b-tanggal').value || today(), tipe: 'beli', jenis: 'keluar', kategori: 'Belanja bahan', akun: $('b-akun').value || 'Cash',
       ket: $('b-ket').value.trim(), jumlah: rows.reduce((s, r) => s + r.total, 0),
       baris: rows, mutasi: rows.filter(r => r.barangId).map(r => ({ id: r.barangId, qty: r.qty })), fotoId
     });
@@ -1263,6 +1370,7 @@
     jual.baris = [barisJualKosong()];
     $('j-tanggal').value = today();
     $('j-ket').value = '';
+    $('j-akun').value = 'Cash';
     $('j-judul').textContent = 'Catat penjualan';
     $('j-batal').hidden = true;
     renderJualBaris();
@@ -1272,6 +1380,8 @@
     jual.baris = t.baris.map(b => ({ barangId: b.barangId, qty: b.qty, total: b.total, manual: true }));
     $('j-tanggal').value = t.tanggal;
     $('j-ket').value = t.ket;
+    isiPilihanAkun(t.akun);
+    $('j-akun').value = t.akun || 'Cash';
     $('j-judul').textContent = 'Ubah penjualan';
     $('j-batal').hidden = false;
     renderJualBaris();
@@ -1294,7 +1404,7 @@
     const kurang = cekKurang(mutasi, jual.editId);
     if (kurang.length && !confirm('Stok tidak cukup:\n' + kurang.join('\n') + '\n\nTetap simpan? (Stok akan minus; mungkin ada produksi atau belanja yang belum dicatat.)')) return;
     simpanTx(jual.editId, {
-      tanggal: $('j-tanggal').value || today(), tipe: 'jual', jenis: 'masuk', kategori: 'Penjualan',
+      tanggal: $('j-tanggal').value || today(), tipe: 'jual', jenis: 'masuk', kategori: 'Penjualan', akun: $('j-akun').value || 'Cash',
       ket: $('j-ket').value.trim(), jumlah: rows.reduce((s, r) => s + r.total, 0), baris: rows, mutasi
     });
     resetJual();
@@ -1788,11 +1898,25 @@
       return { b, awal: r3(a + k), masuk: m, akhir: z, pakai, nilai: pakai * H.avg(b.id) };
     }).filter(r => r.awal || r.masuk || r.akhir || r.pakai);
     const list = data.tx.filter(dalam);
-    const pendapatan = list.reduce((s, t) => s + (t.tipe === 'jual' || (t.tipe === 'umum' && t.jenis === 'masuk' && !/^(modal|pinjaman)/i.test(t.kategori)) ? t.jumlah : 0), 0);
-    const biaya = list.reduce((s, t) => s + (t.tipe === 'umum' && t.jenis === 'keluar' ? t.jumlah : 0) +
-      (t.tipe === 'beli' ? t.baris.filter(b => !b.barangId).reduce((a, b) => a + b.total, 0) : 0), 0);
+    // Pendapatan per kategori (modal & pinjaman bukan pendapatan).
+    const pendapatanPer = new Map();
+    const tambahMap = (m, k, n) => m.set(k, (m.get(k) || 0) + n);
+    list.forEach(t => {
+      if (t.tipe === 'jual') tambahMap(pendapatanPer, 'Penjualan', t.jumlah);
+      else if (t.tipe === 'umum' && t.jenis === 'masuk' && !/^(modal|pinjaman)/i.test(t.kategori)) tambahMap(pendapatanPer, t.kategori, t.jumlah);
+    });
+    // Biaya operasional per kelompok, lalu per kategori. Barang "bukan stok" dari nota belanja = biaya variabel.
+    const biayaPer = Object.fromEntries(Object.keys(KELOMPOK).map(k => [k, new Map()]));
+    list.forEach(t => {
+      if (t.tipe === 'umum' && t.jenis === 'keluar') tambahMap(biayaPer[kelompokTx(t)], t.kategori, t.jumlah);
+      if (t.tipe === 'beli') t.baris.filter(b => !b.barangId).forEach(b => tambahMap(biayaPer.variabel, 'Belanja bukan stok', b.total));
+    });
+    const jumlahMap = m => [...m.values()].reduce((s, n) => s + n, 0);
+    const pendapatan = jumlahMap(pendapatanPer);
+    const biayaKelompok = Object.fromEntries(Object.keys(KELOMPOK).map(k => [k, jumlahMap(biayaPer[k])]));
+    const biaya = Object.values(biayaKelompok).reduce((s, n) => s + n, 0);
     const bahan = rows.reduce((s, r) => s + r.nilai, 0);
-    return { rows, pendapatan, bahan, biaya, kotor: pendapatan - bahan, bersih: pendapatan - bahan - biaya, hitungTerakhir };
+    return { rows, pendapatan, pendapatanPer, bahan, biaya, biayaPer, biayaKelompok, kotor: pendapatan - bahan, bersih: pendapatan - bahan - biaya, hitungTerakhir };
   }
 
   function renderLaporan() {
@@ -1808,11 +1932,18 @@
     } else {
       catatan = 'Bahan terpakai = stok awal + belanja − stok akhir (stok dihitung dari resep, produksi, dan penyesuaian).';
     }
+    const urutNilai = m => [...m].sort((a, b) => b[1] - a[1]);
+    const rinci = (label, n, sub) => `<tr class="rinci"><td>${esc(label)}${sub ? `<div class="sub">${sub}</div>` : ''}</td><td class="num">${fmt(n)}</td></tr>`;
+    const barisPendapatan = urutNilai(L.pendapatanPer).map(([k, n]) => rinci(k, n)).join('');
+    const barisBiaya = Object.keys(KELOMPOK).filter(k => L.biayaKelompok[k]).map(k =>
+      rinci(KELOMPOK[k], -L.biayaKelompok[k], esc(urutNilai(L.biayaPer[k]).map(([kat, n]) => `${kat} ${fmt(n)}`).join(' · ')))).join('');
     $('l-isi').innerHTML = `<table class="lap">
-      ${baris('Pendapatan', L.pendapatan, '', 'penjualan + pemasukan lain di luar modal/pinjaman')}
+      ${baris('Pendapatan', L.pendapatan, '', L.pendapatanPer.size ? '' : 'penjualan, service, tax, dll. (di luar modal/pinjaman)')}
+      ${barisPendapatan}
       ${baris('Bahan terpakai', -L.bahan, '', pct !== null ? `food cost ${pct}% dari pendapatan` : '')}
       ${baris('Laba kotor', L.kotor, 'sub-total')}
-      ${baris('Biaya operasional', -L.biaya, '', 'gaji, sewa, listrik, gas, dll.')}
+      ${baris('Biaya operasional', -L.biaya, '', L.biaya ? '' : 'biaya tetap, campuran, dan variabel')}
+      ${barisBiaya}
       ${baris('Laba bersih', L.bersih, 'total ' + (L.bersih < 0 ? 'neg' : 'pos'))}
     </table>
     <p class="note" style="margin-top:8px">${catatan}</p>
@@ -1826,8 +1957,13 @@
     const q = v => '"' + String(v).replace(/"/g, '""') + '"';
     const n = x => String(x).replace('.', ',');
     const lines = [`Laporan laba rugi;${q(labelBulan(periode))}`, '',
-      `Pendapatan;${Math.round(L.pendapatan)}`, `Bahan terpakai;${Math.round(L.bahan)}`, `Laba kotor;${Math.round(L.kotor)}`,
-      `Biaya operasional;${Math.round(L.biaya)}`, `Laba bersih;${Math.round(L.bersih)}`, '',
+      `Pendapatan;${Math.round(L.pendapatan)}`,
+      ...[...L.pendapatanPer].map(([k, v]) => `  ${q(k)};${Math.round(v)}`),
+      `Bahan terpakai;${Math.round(L.bahan)}`, `Laba kotor;${Math.round(L.kotor)}`,
+      `Biaya operasional;${Math.round(L.biaya)}`,
+      ...Object.keys(KELOMPOK).flatMap(k => L.biayaKelompok[k] ? [`  ${KELOMPOK[k]};${Math.round(L.biayaKelompok[k])}`,
+        ...[...L.biayaPer[k]].map(([kat, v]) => `    ${q(kat)};${Math.round(v)}`)] : []),
+      `Laba bersih;${Math.round(L.bersih)}`, '',
       ['Bahan', 'Satuan', 'Stok awal', 'Masuk', 'Stok akhir', 'Terpakai', 'Nilai terpakai'].join(';'),
       ...L.rows.map(r => [q(r.b.nama), q(r.b.satuan), n(r.awal), n(r.masuk), n(r.akhir), n(r.pakai), Math.round(r.nilai)].join(';'))];
     unduh(`bukukas-labarugi-${periode || 'semua'}.csv`, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
@@ -1919,6 +2055,7 @@
   H = hitung();
   $('u-tanggal').value = today();
   terapkanMode();
+  isiPilihanAkun();
   resetSemuaForm();
   renderSemua();
   if (dapur && dapur.bahan) tampilDapur();

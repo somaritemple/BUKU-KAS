@@ -34,7 +34,7 @@
   <section class="view" id="v-ringkasan">
     <div class="toolbar" style="margin:0"><label class="field">Periode<select class="pilih-periode"></select></label></div>
     <div class="cards">
-      <div class="card"><div class="label">Saldo kas (semua waktu)</div><div class="value" id="c-saldo"></div></div>
+      <div class="card"><div class="label">Saldo kas (semua waktu)</div><div class="value" id="c-saldo"></div><div class="akun-saldo" id="c-akun"></div></div>
       <div class="card"><div class="label">Uang masuk · <span class="periode"></span></div><div class="value pos" id="c-masuk"></div></div>
       <div class="card"><div class="label">Uang keluar · <span class="periode"></span></div><div class="value neg" id="c-keluar"></div></div>
       <div class="card"><div class="label">Selisih · <span class="periode"></span></div><div class="value" id="c-laba"></div></div>
@@ -170,6 +170,7 @@
       <div class="grid">
         <label class="field">Tanggal<input type="date" id="b-tanggal"></label>
         <label class="field">Toko / supplier<input id="b-ket" placeholder="mis. Toko Makmur"></label>
+        <label class="field">Dibayar dari<select id="b-akun" class="pilih-akun"></select></label>
       </div>
       <div id="b-baris"></div>
       <button type="button" class="btn" id="b-tambah" style="margin-top:10px">+ Tambah barang</button>
@@ -235,11 +236,12 @@
       <div class="grid">
         <label class="field">Tanggal<input type="date" id="j-tanggal"></label>
         <label class="field">Pembeli / catatan<input id="j-ket" placeholder="opsional"></label>
+        <label class="field">Masuk ke<select id="j-akun" class="pilih-akun"></select></label>
       </div>
       <div id="j-baris"></div>
       <button type="button" class="btn" id="j-tambah" style="margin-top:10px">+ Tambah produk</button>
       <div class="totalbar"><span>Total penjualan</span><span id="j-total" class="pos"></span></div>
-      <p class="note hanya-harian" style="margin-top:8px">Tidak mencatat per menu? Catat total omzet harian di tab <button type="button" class="link" data-buka="kas">Buku Kas</button> sebagai Pemasukan, kategori "Penjualan harian".</p>
+      <p class="note hanya-harian" style="margin-top:8px">Tidak mencatat per menu? Catat total omzet harian di tab <button type="button" class="link" data-buka="kas">Buku Kas</button> sebagai Pemasukan, kategori "Penjualan".</p>
       <div class="actions">
         <button class="btn primary" id="j-simpan" type="button">Simpan penjualan</button>
         <button class="btn" id="j-batal" type="button" hidden>Batal</button>
@@ -275,7 +277,7 @@
   <section class="view" id="v-kas" hidden>
     <div class="panel">
       <h2 id="u-judul">Pemasukan / pengeluaran lain</h2>
-      <p class="note" style="margin-bottom:12px">Untuk transaksi di luar belanja bahan dan penjualan produk, mis. gaji, sewa, listrik, gas, modal.</p>
+      <p class="note" style="margin-bottom:12px">Untuk transaksi di luar belanja bahan, mis. omzet harian, service, tax, gaji, listrik, wifi, modal.</p>
       <form id="u-form" autocomplete="off">
         <div class="grid">
           <label class="field">Tanggal<input type="date" id="u-tanggal" required></label>
@@ -285,11 +287,11 @@
               <input type="radio" name="u-jenis" id="uj-keluar" value="keluar" checked><label for="uj-keluar">Pengeluaran</label>
             </div>
           </div>
-          <label class="field">Kategori<input id="u-kategori" list="u-dl" required placeholder="pilih atau ketik baru"></label>
+          <label class="field">Kategori<select id="u-kategori" required></select><span class="sub" id="u-kelompok"></span></label>
           <label class="field">Jumlah (Rp)<input id="u-jumlah" class="uang" inputmode="numeric" required placeholder="0"></label>
+          <label class="field"><span id="u-akun-label">Dibayar dari</span><select id="u-akun" class="pilih-akun"></select></label>
         </div>
         <label class="field" style="margin-top:10px">Keterangan<input id="u-ket" placeholder="opsional"></label>
-        <datalist id="u-dl"></datalist>
         <div class="actions">
           <button class="btn primary" type="submit">Simpan</button>
           <button class="btn" type="button" id="u-batal" hidden>Batal</button>
@@ -311,6 +313,9 @@
             <option value="penyesuaian">Penyesuaian stok</option>
             <option value="umum">Kas lain</option>
           </select>
+        </label>
+        <label class="field">Akun
+          <select id="k-akun"><option value="">Semua</option></select>
         </label>
         <label class="field" style="flex:1">Cari<input id="k-cari" type="search" placeholder="nama barang, kategori, keterangan"></label>
       </div>

@@ -156,3 +156,10 @@ tr.grup td { background: #f4f7f6; padding-top: 10px; padding-bottom: 10px; }
 .thumb { position: relative; }
 .thumb img { width: 84px; height: 84px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); cursor: zoom-in; display: block; background: #fff; }
 .thumb button { position: absolute; top: -8px; right: -8px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: #b91c1c; color: #fff; font-size: 16px; line-height: 26px; padding: 0; cursor: pointer; }
+
+/* Saldo per akun & rincian laba rugi */
+.akun-saldo { margin-top: 8px; font-size: 13px; display: grid; gap: 2px; }
+.akun-saldo div { display: flex; justify-content: space-between; gap: 8px; }
+.akun-saldo span:first-child { color: var(--muted); }
+table.lap tr.rinci td { font-size: 14px; color: var(--muted); padding-left: 22px; }
+table.lap tr.rinci td.num { padding-left: 8px; }
