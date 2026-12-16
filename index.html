@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buku Kas</title>
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="brand">
+  <div>
+    <h1>Buku Kas</h1>
+    <p id="brand-sub">Pembukuan &amp; stok usaha. Data tersimpan di perangkat ini.</p>
+  </div>
+</header>
+<div class="tabs-wrap">
+  <nav class="tabs" id="tabs">
+    <button type="button" data-tab="ringkasan" class="active">Ringkasan</button>
+    <button type="button" data-tab="belanja">Belanja</button>
+    <button type="button" data-tab="harian" class="hanya-harian">Stok Harian</button>
+    <button type="button" data-tab="produksi" class="hanya-resep">Produksi</button>
+    <button type="button" data-tab="jual">Penjualan</button>
+    <button type="button" data-tab="stok" id="tab-stok">Stok &amp; Resep</button>
+    <button type="button" data-tab="kas">Buku Kas</button>
+  </nav>
+</div>
+
+<main>
+  <!-- ============ RINGKASAN ============ -->
+  <section class="view" id="v-ringkasan">
+    <div class="toolbar" style="margin:0"><label class="field">Periode<select class="pilih-periode"></select></label></div>
+    <div class="cards">
+      <div class="card"><div class="label">Saldo kas (semua waktu)</div><div class="value" id="c-saldo"></div></div>
+      <div class="card"><div class="label">Uang masuk · <span class="periode"></span></div><div class="value pos" id="c-masuk"></div></div>
+      <div class="card"><div class="label">Uang keluar · <span class="periode"></span></div><div class="value neg" id="c-keluar"></div></div>
+      <div class="card"><div class="label">Selisih · <span class="periode"></span></div><div class="value" id="c-laba"></div></div>
+      <div class="card"><div class="label">Nilai stok (harga modal)</div><div class="value" id="c-stok"></div></div>
+      <div class="card hanya-resep"><div class="label">Kerugian rusak / basi · <span class="periode"></span></div><div class="value neg" id="c-rusak"></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Laba rugi · <span class="periode"></span></h2><button class="btn" id="l-csv" type="button">Ekspor (CSV)</button></div>
+      <div id="l-isi"></div>
+    </div>
+    <div class="panel">
+      <h2>Stok menipis</h2>
+      <div id="r-menipis"></div>
+    </div>
+    <div class="panel hanya-resep">
+      <h2>Rusak / basi · <span class="periode"></span></h2>
+      <div id="r-rusak"></div>
+    </div>
+    <div class="panel">
+      <h2>Per kategori · <span class="periode"></span></h2>
+      <div class="cat-cols">
+        <div><h3>Uang masuk</h3><div id="cat-masuk"></div></div>
+        <div><h3>Uang keluar</h3><div id="cat-keluar"></div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Data &amp; cadangan</h2>
+      <p class="note">Data dan foto nota hanya tersimpan di browser perangkat ini, tidak dikirim ke mana pun. Unduh cadangan secara rutin. File cadangan juga dipakai untuk memindahkan data ke perangkat lain.</p>
+      <div class="actions">
+        <button class="btn" id="btn-backup" type="button">Unduh cadangan</button>
+        <button class="btn" id="btn-restore" type="button">Pulihkan dari cadangan</button>
+        <input type="file" id="file-restore" accept=".json,application/json" hidden>
+        <button class="btn danger" id="btn-reset" type="button">Hapus semua data</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Pengaturan</h2>
+      <div class="field" style="color:var(--text)">Cara menghitung pemakaian bahan
+        <label class="field check"><input type="radio" name="metode" value="harian"> <span><b>Hitung stok harian oleh tiap bagian</b><br><span class="sub">Kitchen, bar, dan service menghitung sisa bahan setiap hari dan mengirimnya lewat WhatsApp. Tanpa resep dan catat produksi.</span></span></label>
+        <label class="field check"><input type="radio" name="metode" value="resep"> <span><b>Resep &amp; produksi</b><br><span class="sub">Bahan dipotong otomatis sesuai resep saat produksi atau penjualan.</span></span></label>
+      </div>
+      <div class="actions"><button class="btn" id="btn-jadi-dapur" type="button">Jadikan HP ini HP dapur…</button></div>
+    </div>
+  </section>
+
+  <!-- ============ STOK HARIAN (pemilik) ============ -->
+  <section class="view" id="v-harian" hidden>
+    <div class="panel">
+      <h2 id="h-judul">Hitung stok harian</h2>
+      <p class="note">Isi sisa tiap bahan dari hitungan kitchen, bar, dan service. Barang yang tidak keluar tetap diisi dengan angka yang sama. <b>Terpakai = tercatat − sisa dihitung.</b> Bahan yang dikosongkan tidak ikut dihitung. Hitungan pertama sebuah bahan dijadikan stok awal.</p>
+      <div class="toolbar" style="margin-top:12px">
+        <label class="field">Tanggal hitung<input type="date" id="h-tanggal"></label>
+        <label class="field">Dihitung oleh<input id="h-oleh" placeholder="mis. Budi"></label>
+        <button class="btn primary" type="button" id="h-tempel">Tempel dari WhatsApp</button>
+      </div>
+      <div id="h-tabel"></div>
+      <div class="foto-box">
+        <strong>Foto inventory</strong>
+        <p class="note">Simpan foto dari WhatsApp kitchen, bar, atau service ke galeri, lalu lampirkan di sini sebagai bukti hitungan. Foto tersimpan bersama hitungan dan ikut cadangan.</p>
+        <div class="actions" style="margin:8px 0 0">
+          <button type="button" class="btn" id="h-foto-tambah">Tambah foto</button>
+        </div>
+        <input type="file" id="h-file-foto" accept="image/*" multiple hidden>
+        <div class="thumbs" id="h-foto"></div>
+      </div>
+      <div class="totalbar"><span>Nilai bahan terpakai</span><span id="h-total" class="neg"></span></div>
+      <div class="actions">
+        <button class="btn primary" type="button" id="h-simpan">Simpan hitungan</button>
+        <button class="btn" type="button" id="h-batal" hidden>Batal</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>HP penghitung stok</h2>
+      <p class="note">Kirim link ke HP setiap bagian (kitchen, bar, service) lewat WhatsApp. Di HP-nya akan terbuka halaman khusus berisi bahan bagian itu saja. Hasil hitungannya dikirim balik ke WhatsApp-mu, lalu tempel dengan tombol <b>Tempel dari WhatsApp</b>. Pesan dari beberapa bagian di tanggal yang sama digabung otomatis. Kirim ulang link setiap kali ada bahan baru atau bahan pindah bagian.</p>
+      <div id="h-link-daftar"></div>
+    </div>
+  </section>
+
+  <!-- ============ HP DAPUR ============ -->
+  <section class="view" id="v-dapur" hidden>
+    <div class="panel">
+      <h2>Hitung stok harian</h2>
+      <p class="note">Hitung sisa setiap bahan di daftar ini, isi angkanya, lalu kirim ke WhatsApp pemilik. Pakai koma untuk desimal, mis. 1,5. Barang yang tidak keluar tetap diisi, samakan dengan angka kemarin.</p>
+      <div class="grid" style="margin-top:12px">
+        <label class="field">Tanggal<input type="date" id="dp-tanggal"></label>
+        <label class="field">Nama kamu<input id="dp-oleh" placeholder="mis. Budi"></label>
+      </div>
+      <div id="dp-daftar"></div>
+      <div class="foto-box">
+        <strong>Foto inventory (opsional)</strong>
+        <p class="note">Foto rak, kulkas, gudang, atau lembar hitungan sebagai bukti. Foto ikut terkirim ke WhatsApp pemilik.</p>
+        <div class="actions" style="margin:8px 0 0">
+          <button type="button" class="btn" id="dp-kamera">Ambil foto</button>
+          <button type="button" class="btn" id="dp-galeri">Pilih dari galeri</button>
+        </div>
+        <input type="file" id="dp-file-kamera" accept="image/*" capture="environment" hidden>
+        <input type="file" id="dp-file-galeri" accept="image/*" multiple hidden>
+        <div class="thumbs" id="dp-foto"></div>
+      </div>
+      <p class="note" id="dp-info" style="margin-top:10px"></p>
+      <div class="actions">
+        <button class="btn primary" id="dp-kirim" type="button">Kirim lewat WhatsApp</button>
+        <button class="btn" id="dp-salin" type="button">Salin teks</button>
+      </div>
+    </div>
+    <p class="note" style="text-align:center"><button type="button" class="link" id="dp-keluar">Keluar dari mode hitung stok</button></p>
+  </section>
+
+  <!-- ============ BELANJA ============ -->
+  <section class="view" id="v-belanja" hidden>
+    <div class="panel">
+      <h2 id="b-judul">Catat belanja</h2>
+      <div class="nota-box">
+        <div>
+          <strong>Foto nota</strong>
+          <p class="note">Foto nota belanja, lalu barangnya dibaca otomatis di HP ini. Pemakaian pertama butuh internet untuk mengunduh mesin pembaca (sekitar 15 MB). Setelah itu bisa tanpa internet.</p>
+        </div>
+        <div class="actions" style="margin:0">
+          <button type="button" class="btn primary" id="b-kamera">Foto nota</button>
+          <button type="button" class="btn" id="b-galeri">Pilih dari galeri</button>
+        </div>
+        <input type="file" id="b-file-kamera" accept="image/*" capture="environment" hidden>
+        <input type="file" id="b-file-galeri" accept="image/*" hidden>
+        <div class="foto-wrap" id="b-foto-wrap" hidden>
+          <img id="b-foto" alt="Foto nota">
+          <div class="actions" style="margin:0">
+            <button type="button" class="btn" id="b-baca">Baca ulang</button>
+            <button type="button" class="btn danger" id="b-foto-hapus">Hapus foto</button>
+          </div>
+        </div>
+        <div id="b-status" class="status note" role="status"></div>
+      </div>
+      <div class="grid">
+        <label class="field">Tanggal<input type="date" id="b-tanggal"></label>
+        <label class="field">Toko / supplier<input id="b-ket" placeholder="mis. Toko Makmur"></label>
+      </div>
+      <div id="b-baris"></div>
+      <button type="button" class="btn" id="b-tambah" style="margin-top:10px">+ Tambah barang</button>
+      <div class="totalbar"><span>Total belanja</span><span id="b-total" class="neg"></span></div>
+      <div id="b-cek" class="note"></div>
+      <details id="b-teks-wrap" hidden>
+        <summary class="note">Lihat teks hasil baca nota</summary>
+        <pre id="b-teks"></pre>
+      </details>
+      <div class="actions">
+        <button type="button" class="btn primary" id="b-simpan">Simpan belanja</button>
+        <button type="button" class="btn" id="b-batal" hidden>Batal</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PRODUKSI ============ -->
+  <section class="view" id="v-produksi" hidden>
+    <div class="panel">
+      <h2 id="p-judul">Catat produksi</h2>
+      <p class="note" style="margin-bottom:12px">Bahan baku dipotong sesuai resep, dan stok produk jadi bertambah.</p>
+      <div class="grid">
+        <label class="field">Tanggal<input type="date" id="p-tanggal"></label>
+        <label class="field">Produk<select id="p-produk"></select></label>
+        <label class="field">Jumlah dibuat <span id="p-satuan"></span><input id="p-jumlah" inputmode="decimal" value="1"></label>
+        <label class="field">Catatan<input id="p-ket" placeholder="opsional"></label>
+      </div>
+      <div id="p-preview" style="margin-top:14px"></div>
+      <div class="actions">
+        <button class="btn primary" id="p-simpan" type="button">Simpan produksi</button>
+        <button class="btn" id="p-batal" type="button" hidden>Batal</button>
+      </div>
+    </div>
+    <div class="panel" id="x-panel">
+      <h2 id="x-judul">Catat rusak / basi</h2>
+      <p class="note" style="margin-bottom:12px">Untuk produk atau bahan yang dibuang karena basi, rusak, jatuh, atau gagal produksi. Stoknya berkurang dan nilai kerugiannya tercatat.</p>
+      <div class="grid">
+        <label class="field">Tanggal<input type="date" id="x-tanggal"></label>
+        <label class="field">Barang<select id="x-barang"></select></label>
+        <label class="field">Jumlah dibuang <span id="x-satuan"></span><input id="x-jumlah" inputmode="decimal" placeholder="0"></label>
+        <label class="field">Alasan
+          <select id="x-alasan">
+            <option>Basi / kedaluwarsa</option>
+            <option>Rusak / jatuh</option>
+            <option>Gagal produksi</option>
+            <option>Lainnya</option>
+          </select>
+        </label>
+      </div>
+      <label class="field" style="margin-top:10px">Catatan<input id="x-ket" placeholder="opsional, mis. lupa masuk kulkas"></label>
+      <p class="note" id="x-info" style="margin-top:10px"></p>
+      <div class="actions">
+        <button class="btn primary" id="x-simpan" type="button">Simpan</button>
+        <button class="btn" id="x-batal" type="button" hidden>Batal</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PENJUALAN ============ -->
+  <section class="view" id="v-jual" hidden>
+    <div class="panel">
+      <h2 id="j-judul">Catat penjualan</h2>
+      <div class="grid">
+        <label class="field">Tanggal<input type="date" id="j-tanggal"></label>
+        <label class="field">Pembeli / catatan<input id="j-ket" placeholder="opsional"></label>
+      </div>
+      <div id="j-baris"></div>
+      <button type="button" class="btn" id="j-tambah" style="margin-top:10px">+ Tambah produk</button>
+      <div class="totalbar"><span>Total penjualan</span><span id="j-total" class="pos"></span></div>
+      <p class="note hanya-harian" style="margin-top:8px">Tidak mencatat per menu? Catat total omzet harian di tab <button type="button" class="link" data-buka="kas">Buku Kas</button> sebagai Pemasukan, kategori "Penjualan harian".</p>
+      <div class="actions">
+        <button class="btn primary" id="j-simpan" type="button">Simpan penjualan</button>
+        <button class="btn" id="j-batal" type="button" hidden>Batal</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ STOK & RESEP ============ -->
+  <section class="view" id="v-stok" hidden>
+    <div class="panel">
+      <div class="panel-head"><h2>Bahan baku</h2><button class="btn" id="s-tambah-bahan" type="button">+ Bahan</button></div>
+      <div class="table-wrap">
+        <table>
+          <thead id="s-bahan-head"></thead>
+          <tbody id="s-bahan"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2 id="s-produk-judul">Produk</h2><button class="btn" id="s-tambah-produk" type="button">+ Tambah</button></div>
+      <div class="table-wrap">
+        <table>
+          <thead id="s-produk-head"></thead>
+          <tbody id="s-produk"></tbody>
+        </table>
+      </div>
+      <p class="note hanya-resep" style="margin-top:8px">Modal dihitung dari resep × harga rata-rata bahan dari nota belanja.</p>
+    </div>
+    <div class="actions" style="margin:0"><button class="btn" id="s-csv" type="button">Ekspor stok ke Excel (CSV)</button></div>
+  </section>
+
+  <!-- ============ BUKU KAS ============ -->
+  <section class="view" id="v-kas" hidden>
+    <div class="panel">
+      <h2 id="u-judul">Pemasukan / pengeluaran lain</h2>
+      <p class="note" style="margin-bottom:12px">Untuk transaksi di luar belanja bahan dan penjualan produk, mis. gaji, sewa, listrik, gas, modal.</p>
+      <form id="u-form" autocomplete="off">
+        <div class="grid">
+          <label class="field">Tanggal<input type="date" id="u-tanggal" required></label>
+          <div class="field">Jenis
+            <div class="seg">
+              <input type="radio" name="u-jenis" id="uj-masuk" value="masuk"><label for="uj-masuk">Pemasukan</label>
+              <input type="radio" name="u-jenis" id="uj-keluar" value="keluar" checked><label for="uj-keluar">Pengeluaran</label>
+            </div>
+          </div>
+          <label class="field">Kategori<input id="u-kategori" list="u-dl" required placeholder="pilih atau ketik baru"></label>
+          <label class="field">Jumlah (Rp)<input id="u-jumlah" class="uang" inputmode="numeric" required placeholder="0"></label>
+        </div>
+        <label class="field" style="margin-top:10px">Keterangan<input id="u-ket" placeholder="opsional"></label>
+        <datalist id="u-dl"></datalist>
+        <div class="actions">
+          <button class="btn primary" type="submit">Simpan</button>
+          <button class="btn" type="button" id="u-batal" hidden>Batal</button>
+        </div>
+      </form>
+    </div>
+    <div class="panel">
+      <h2>Semua transaksi</h2>
+      <div class="toolbar">
+        <label class="field">Periode<select class="pilih-periode"></select></label>
+        <label class="field">Jenis
+          <select id="k-tipe">
+            <option value="">Semua</option>
+            <option value="beli">Belanja</option>
+            <option value="jual">Penjualan</option>
+            <option value="produksi">Produksi</option>
+            <option value="hitung">Stok harian</option>
+            <option value="rusak">Rusak / basi</option>
+            <option value="penyesuaian">Penyesuaian stok</option>
+            <option value="umum">Kas lain</option>
+          </select>
+        </label>
+        <label class="field" style="flex:1">Cari<input id="k-cari" type="search" placeholder="nama barang, kategori, keterangan"></label>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tanggal</th><th>Jenis</th><th>Keterangan</th><th class="num">Masuk</th><th class="num">Keluar</th><th></th></tr></thead>
+          <tbody id="k-tbody"></tbody>
+          <tfoot id="k-tfoot"></tfoot>
+        </table>
+      </div>
+      <div class="actions"><button class="btn" id="k-csv" type="button">Ekspor ke Excel (CSV)</button></div>
+    </div>
+  </section>
+</main>
+
+<!-- Dialog: tambah / ubah barang -->
+<dialog id="dlg-barang">
+  <form id="d-form" autocomplete="off">
+    <h2 id="d-judul">Tambah bahan</h2>
+    <div class="grid">
+      <label class="field">Nama<input id="d-nama" required></label>
+      <label class="field">Satuan stok<input id="d-satuan" list="dl-satuan" required placeholder="kg, gram, pcs…"></label>
+      <label class="field" id="d-min-wrap">Stok minimum<input id="d-min" inputmode="decimal" placeholder="0"></label>
+      <label class="field" id="d-bagian-wrap">Dihitung oleh bagian<select id="d-bagian"></select></label>
+    </div>
+    <p class="note" id="d-bagian-note">Bagian menentukan HP mana yang menghitung sisa bahan ini setiap malam: Kitchen, Bar, atau Service (waiter). Setiap bagian dapat link sendiri yang hanya berisi bahannya.</p>
+    <div id="d-awal" class="grid">
+      <label class="field">Stok awal (opsional)<input id="d-stok-awal" inputmode="decimal" placeholder="0"></label>
+      <label class="field">Harga beli per satuan (opsional)<input id="d-harga-awal" class="uang" inputmode="numeric" placeholder="0"></label>
+    </div>
+    <div id="d-produk" hidden>
+      <div class="grid"><label class="field">Harga jual per satuan (Rp)<input id="d-harga" class="uang" inputmode="numeric" placeholder="0"></label></div>
+      <div class="hanya-resep">
+        <label class="field check"><input type="checkbox" id="d-buat"> <span>Dibuat saat dijual<br><span class="sub">Stok produk tidak disimpan. Bahan langsung dipotong saat penjualan (cocok untuk menu yang dimasak per pesanan).</span></span></label>
+        <h3 style="margin-top:14px">Resep untuk 1 <span id="d-sat-label">satuan</span></h3>
+        <div id="d-resep"></div>
+        <button type="button" class="btn" id="d-resep-tambah" style="margin-top:8px">+ Bahan resep</button>
+        <p class="note" id="d-hpp" style="margin-top:8px"></p>
+      </div>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn danger" id="d-hapus">Hapus</button>
+      <span style="flex:1"></span>
+      <button type="button" class="btn" id="d-tutup">Batal</button>
+      <button type="submit" class="btn primary">Simpan</button>
+    </div>
+  </form>
+</dialog>
+<datalist id="dl-satuan">
+  <option value="kg"><option value="gram"><option value="liter"><option value="ml"><option value="pcs">
+  <option value="butir"><option value="bungkus"><option value="botol"><option value="ikat"><option value="porsi"><option value="cup"><option value="box">
+</datalist>
+
+<!-- Dialog: sesuaikan stok -->
+<dialog id="dlg-sesuai">
+  <form id="a-form" autocomplete="off">
+    <h2>Sesuaikan stok: <span id="a-nama"></span></h2>
+    <p class="note">Stok tercatat: <b id="a-tercatat"></b>. Isi jumlah stok sebenarnya setelah dihitung.</p>
+    <div class="grid">
+      <label class="field">Tanggal<input type="date" id="a-tanggal" required></label>
+      <label class="field">Stok sebenarnya <span id="a-sat"></span><input id="a-stok" inputmode="decimal" required></label>
+      <label class="field">Alasan
+        <select id="a-alasan">
+          <option>Stok opname</option>
+          <option>Dipakai sendiri</option>
+          <option>Koreksi</option>
+        </select>
+      </label>
+    </div>
+    <p class="note" id="a-selisih"></p>
+    <p class="note">Barang yang dibuang karena rusak atau basi sebaiknya dicatat lewat tombol <b>Rusak</b>, supaya nilai kerugiannya ikut terhitung.</p>
+    <div class="actions">
+      <span style="flex:1"></span>
+      <button type="button" class="btn" id="a-tutup">Batal</button>
+      <button type="submit" class="btn primary">Simpan</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Dialog: tempel hasil hitung dari WhatsApp -->
+<dialog id="dlg-tempel">
+  <form id="t-form" autocomplete="off">
+    <h2>Tempel hasil hitung dari WhatsApp</h2>
+    <p class="note">Di WhatsApp, tekan lama pesan dari kitchen, bar, atau service, pilih <b>Salin</b>, lalu tempel di sini.</p>
+    <textarea id="t-teks" rows="9" placeholder="Tempel pesan di sini"></textarea>
+    <div class="actions">
+      <button type="button" class="btn" id="t-clip">Tempel dari clipboard</button>
+      <span style="flex:1"></span>
+      <button type="button" class="btn" id="t-tutup">Batal</button>
+      <button type="submit" class="btn primary">Masukkan</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Dialog: lihat foto nota -->
+<dialog id="dlg-foto" class="dlg-foto">
+  <img id="f-img" alt="Foto">
+  <div class="actions">
+    <button type="button" class="btn" id="f-prev" hidden>‹ Sebelumnya</button>
+    <span id="f-info" class="sub" style="color:#ddd"></span>
+    <button type="button" class="btn" id="f-next" hidden>Berikutnya ›</button>
+    <span style="flex:1"></span>
+    <button type="button" class="btn" id="f-tutup">Tutup</button>
+  </div>
+</dialog>
+
+<div id="toast" role="status"></div>
+
+<script src="nota.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
